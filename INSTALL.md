@@ -1,7 +1,5 @@
 # Install KOS Community
 
-**Unreleased development candidate.** Version and archive names are reserved for local testing only. Use the published stable release for normal installations.
-
 KOS Community 1.5.0 includes the installer for new and existing vaults. Obsidian is optional. Choose a new or empty folder for a new workspace, then open it in your preferred Markdown editor.
 
 For guided setup, paste the [Community setup prompt](docs/prompts/setup.md) into Codex, Claude Code or Gemini CLI. Your agent retrieves the verified release and proposes the locations for you to review.
