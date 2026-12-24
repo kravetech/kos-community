@@ -2,6 +2,15 @@
 
 Starting with 1.3.1, the Community product, installer and distribution use one release number. Earlier bracketed headings identify distribution versions. Distribution `1.3.0` shipped KOS Community `1.1.0`.
 
+## KOS Community 1.5.0
+
+Distribution tag `v1.5.0`. Installer asset `kos-community-v1.5.0.zip`. KOS Core contract `1.0.0`.
+
+- Free workflows use two discovery folders shared by Codex, Gemini and Claude. Disabled and retained Skill versions are kept as inactive files.
+- Power-Ups and Skills support package IDs up to 80 characters. Longer IDs use a compact discovery folder name while retaining their full ID in the vault.
+- Package changes check the active dependency graph and preserve modified guides. Each backup is checked before its corresponding file changes. A package restore with conflicting files preserves the entire package for review.
+- Manual installation still works without Desktop or an account.
+
 ## KOS Community 1.4.0
 
 Release date: 2026-11-27
@@ -28,7 +37,7 @@ Distribution tag `v1.3.1`. KOS Core contract `1.0.0`.
 - The Power-Up guides distinguish the v1 package format from the current installer. The upgrade guide identifies the distribution field used by managed vaults and the installer field used by legacy vaults.
 - When original setup answers are unavailable, the installer can propose recognized version changes while preserving the vault’s identity and custom text. Validation reports identify each modified file and the severity of the finding.
 - Downgrade checks cover each previously recorded version. Package compatibility uses the target vault’s Core contract.
-- Guided setup checks the agent and answers file before launch and blocks automatic resume. Rollback checks approval, the run ID and export paths before changing the vault. Both installers can export validation findings and final rollback status as JSON and Markdown.
+- Guided setup checks the agent and answers file before launch and blocks automatic resume. Restore checks approval, the run ID and export paths before changing the vault. Both installers can export validation findings and final restore status as JSON and Markdown.
 - The manifest utility now inventories the files in the customer ZIP. Setup flags that could never change scripts, placeholder files or external integrations are checked explicitly. Legacy Power-Up guides and commands now point authors to the installable package format, and retired registration returns exit code 2 on both shells.
 
 ## [1.3.0] — KOS Community 1.1.0
@@ -36,7 +45,7 @@ Distribution tag `v1.3.1`. KOS Core contract `1.0.0`.
 - Upgrade and repair now stop before writing when a legacy vault has no recorded installer version. Both installer implementations preserve the vault for manual review. The revised setup guide explains the optional editor, the original-version check and how to rehearse upgrades on a copy.
 - Added a reusable meeting template and a worked example covering decisions, owners, dates and open questions. Updated the extension guides with the v1 authoring route, the three supported workflow clients, Community support and the distinction between current workflow offers and the legacy Pro distribution.
 
-- Added the free Project Action List Power-Up and its versioned shared Skill. The customer ZIP includes a meeting-note fixture and a guide to reviewing permissions, activating the example for a project, saving a cited result, updating, rolling back and uninstalling.
+- Added the free Project Action List Power-Up and its versioned shared Skill. The customer ZIP includes a meeting-note fixture and a guide to reviewing permissions, activating the example for a project, saving a cited result, updating, restoring and uninstalling.
 
 - Community 1.1.0 adds draft initialization, review and explicit approval for the selected project's memory and handoff. When an approved note changes, the checker identifies the file. Review loads the last approved local snapshot and shows the changes before reapproval.
 - Inspect selected Markdown sources and search them with line references, work limits and read-only commands. Installation records the selected folder restrictions. Existing project notes remain under owner control.
@@ -56,7 +65,7 @@ Distribution tag `v1.3.1`. KOS Core contract `1.0.0`.
 - Added release-time version drift checks across release metadata, the state template, architecture, changelog, publication guide, root templates and CI; the release archive name now derives from `installer/release.json`.
 - Power-Up `kos_compatibility` is now evaluated against the installed `kosContractVersion` instead of the vault's `ARCHITECTURE.md` version, which tracks the Starter Kit.
 - Corrected stale architecture release metadata: status, release date and the contract section title.
-- Added deterministic reconciliation, ownership, immutable package lifecycle, transaction journals and conservative rollback.
+- Added deterministic reconciliation, ownership, immutable package lifecycle, transaction journals and conservative restore.
 - Added Obsidian adoption, optional Gemini routing, shared registries and a blocked KOS Pro compatibility boundary.
 - Removed global overwrite and restricted release packaging to an explicit allowlist.
 - Added synthetic migration/security tests and PowerShell/Python golden-plan parity.

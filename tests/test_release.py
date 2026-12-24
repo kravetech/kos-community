@@ -117,8 +117,8 @@ class ReleaseTests(unittest.TestCase):
 
     def test_schema_and_template_versions(self):
         meta = json.loads((ROOT / "installer/release.json").read_text(encoding="utf-8"))
-        self.assertEqual(meta["starterKitVersion"], "1.4.0")
-        self.assertEqual(meta["installerVersion"], "1.4.0")
+        self.assertEqual(meta["starterKitVersion"], "1.5.0")
+        self.assertEqual(meta["installerVersion"], "1.5.0")
         self.assertEqual(meta["edition"], "community")
         self.assertEqual(meta["kosContractVersion"], "1.0.0")
         self.assertEqual(meta["communityVersion"], meta["installerVersion"])

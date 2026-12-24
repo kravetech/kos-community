@@ -5,7 +5,7 @@ param(
     [ValidateSet("lean","standard","business","developer","creator","custom","migration","minimal","complete")][string]$Mode,
     [switch]$DryRun, [switch]$Approve, [switch]$Resume, [switch]$Migration, [switch]$AllowOverwrite,
     [string]$PlanOutput, [string]$Report, [string]$Decisions, [string]$RunId,
-    [ValidateSet("validate","install","list","enable","disable","update","rollback","uninstall")][string]$PackageCommand,
+    [ValidateSet("validate","install","list","enable","disable","update","rollback","uninstall","refresh-guides")][string]$PackageCommand,
     [string]$Package, [string]$Id, [string]$Version, [string]$Trust, [switch]$ApprovePermissions
 )
 $ErrorActionPreference = "Stop"
@@ -63,7 +63,7 @@ try {
         $handles = Get-KosRequestedExports $root
     }
     if($AllowOverwrite){throw 'GLOBAL_OVERWRITE_FORBIDDEN'}
-    if($Resume){throw 'RESUME_REQUIRES_JOURNAL_REVIEW: rollback interrupted run then replan'}
+    if($Resume){throw 'RESUME_REQUIRES_JOURNAL_REVIEW: restore the interrupted run before planning again'}
     $defaults=Read-KosJson (Join-Path $PSScriptRoot 'installer/defaults.json')
     $suppliedAnswers=if($Answers){Read-KosJson ([IO.Path]::GetFullPath($Answers))}else{@{}}
     if($suppliedAnswers -and $suppliedAnswers['installation'] -and $suppliedAnswers['installation'].Contains('backup_before_migration')){throw 'BACKUP_SETTING_UNSUPPORTED: create and verify a complete vault snapshot outside the target before migration'}

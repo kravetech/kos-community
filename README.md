@@ -1,10 +1,10 @@
 # KOS Community
 
-KOS Community 1.4.0 is a portable Markdown workspace for notes, projects and AI-assisted workflows. Its installer creates new vaults and upgrades existing ones. This release uses KOS Core contract 1.0.0.
+KOS Community 1.5.0 is a portable Markdown workspace for notes, projects and AI-assisted workflows. Its installer creates new vaults and upgrades existing ones. This release uses KOS Core contract 1.0.0.
 
 Use one prompt to create a vault or update an existing one in Codex, Claude Code or Gemini CLI. Your agent looks up the latest stable Community release and verifies its installer. [Copy the setup prompt](docs/prompts/setup.md)
 
-Obsidian is optional. The vault opens in your preferred Markdown editor. This checkout targets distribution `v1.4.0` and archive `kos-community-v1.4.0.zip`.
+Obsidian is optional. The vault opens in your preferred Markdown editor. This checkout targets distribution `v1.5.0` and archive `kos-community-v1.5.0.zip`.
 
 ## Where This Fits
 
@@ -65,7 +65,7 @@ release checksum before extracting it.
 
 To set up an individual project, approve its memory and handoff, then select the notes it can search. [Project context guide](docs/PROJECT-CONTEXT.md)
 
-Start with the bundled free tutorial to turn selected meeting tasks into a cited action list, adapt the example and roll back an update. [Project Action List tutorial](docs/PROJECT-ACTION-LIST.md)
+Start with the bundled free tutorial to turn selected meeting tasks into a cited action list, adapt the example and restore the previous version. [Project Action List tutorial](docs/PROJECT-ACTION-LIST.md)
 
 For ordinary bugs or documentation questions, search or open an issue. Include the Community and installer versions, any affected package version, the command, the error and a small synthetic example. Community support is best effort. [Public issue tracker](https://github.com/kravetech/kos-community/issues)
 

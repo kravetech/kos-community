@@ -3,8 +3,8 @@ title: KOS Community Installer Architecture
 type: architecture
 status: active
 area: system
-version: 1.4.0
-community_version: 1.4.0
+version: 1.5.0
+community_version: 1.5.0
 kos_contract_version: 1.0.0
 author: Kraven
 created: 2026-07-15
@@ -23,14 +23,18 @@ related:
 
 # KOS Community Installer Architecture
 
+Community 1.5.0 keeps the full Power-Up or Skill ID in the registry and installed
+package path. PowerShell and Python project IDs longer than 48 characters into
+the same type-specific discovery folder, up to the supported 80-character ID limit.
+
 ## Release
 
 | Field | Value |
 | --- | --- |
 | Product | KOS Community |
-| Community version | `1.4.0` |
-| Installer version | `1.4.0` |
-| Distribution version | `v1.4.0` |
+| Community version | `1.5.0` |
+| Installer version | `1.5.0` |
+| Distribution version | `v1.5.0` |
 | KOS Core contract | `1.0.0` |
 | Author | `Kraven` |
 | Release status | Repository tags and GitHub Releases record published state |

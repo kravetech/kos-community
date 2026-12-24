@@ -34,7 +34,7 @@ def main(argv=None):
     parser.add_argument("--report", type=Path)
     parser.add_argument("--decisions", type=Path)
     parser.add_argument("--run-id")
-    parser.add_argument("--package-command", choices=["validate", "install", "list", "enable", "disable", "update", "rollback", "uninstall"])
+    parser.add_argument("--package-command", choices=["validate", "install", "list", "enable", "disable", "update", "rollback", "uninstall", "refresh-guides"])
     parser.add_argument("--package", type=Path)
     parser.add_argument("--id")
     parser.add_argument("--version")
@@ -57,7 +57,7 @@ def main(argv=None):
         if args.allow_overwrite:
             raise Blocked("GLOBAL_OVERWRITE_FORBIDDEN")
         if args.resume:
-            raise Blocked("RESUME_REQUIRES_JOURNAL_REVIEW: rollback the interrupted run then replan")
+            raise Blocked("RESUME_REQUIRES_JOURNAL_REVIEW: restore the interrupted run before planning again")
         operation = args.operation or answers["installation"].get("operation")
         if args.migration or args.mode == "migration":
             operation = "upgrade" if detect(root) in {"managed-kos", "legacy-kos"} else "enhance"

@@ -2,7 +2,7 @@
 
 For installable v1 packages, start with the [Project Action List authoring
 tutorial](PROJECT-ACTION-LIST.md). It includes the manifests, a single shared
-Skill, project opt-in and an update and rollback exercise in the customer ZIP.
+Skill, project opt-in and an update and restore exercise in the customer ZIP.
 The [v1 package format](PACKAGES-V1.md) describes the immutable installer.
 
 ## Legacy YAML authoring reference
@@ -103,7 +103,7 @@ Check `kos_compatibility` against the target's installed `kosContractVersion`
 before changing anything; back up the current manifest/config; preserve
 `approved/` (or equivalent) data; run a migration only if this release
 declares one; update the registry `version`/`updated_at` only after
-validation passes; roll back on failure. See `docs/upgrade.md` in the
+validation passes; restore on failure. See `docs/upgrade.md` in the
 template.
 
 ## Implementing `uninstall`

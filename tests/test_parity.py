@@ -1,5 +1,6 @@
 """Native PowerShell/Python golden-plan equivalence on shared fixtures."""
 import json
+from hashlib import sha256
 import os
 from pathlib import Path
 import shutil
@@ -13,12 +14,87 @@ from test_safety import ROOT, write
 sys.path.insert(0, str(ROOT / "installer"))
 from contracts import RELEASE
 from engine import answers_read, apply, plan
-from packages import plan_package
+from packages import REGISTRIES, plan_package
 from safety import STATE, encoded, json_read
 from transaction import markdown
 
 
 class ParityTests(unittest.TestCase):
+    def test_long_package_ids_keep_identity_across_installer_engines(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            vault = root / "vault"
+            answers = answers_read(json_read(ROOT / "installer/answers.example.json"))
+            install, payload = plan(vault, "new", answers)
+            apply(vault, install, payload)
+            python = [sys.executable, "-B", str(ROOT / "installer/install.py"), "--target", str(vault)]
+            shell = shutil.which("pwsh") or (shutil.which("powershell") if os.name == "nt" else None)
+            powershell = [shell, "-NoProfile", "-File", str(ROOT / "install.ps1"), "-Target", str(vault)]
+
+            def package(kind, package_id, version):
+                source = root / f"{kind}-{len(package_id)}-{version}"
+                entry = "SKILL.md" if kind == "skill" else "README.md"
+                content = f"Synthetic workflow {version}\n".encode()
+                manifest = {
+                    "schemaVersion": "1.0.0", "schema": f"kos-{kind}/v1", "type": kind,
+                    "id": package_id, "name": "Example workflow", "version": version,
+                    "creator": "Example Author", "license": "Apache-2.0",
+                    "compatibility": {"min": "1.0.0", "maxExclusive": "2.0.0"},
+                    "supportedEditions": ["community"], "scope": "both", "permissions": [],
+                    "dependencies": {}, "entrypoints": [entry], "entrypoint": entry,
+                    "enabledByDefault": True, "configurationSchema": {}, "defaults": {},
+                    "integrity": {entry: sha256(content).hexdigest()},
+                }
+                write(source, "manifest.json", encoded(manifest))
+                write(source, "payload/" + entry, content)
+                return source
+
+            def invoke(native, action, selector, value, expected=0):
+                if native and shell:
+                    command = [*powershell, "-PackageCommand", action, "-" + selector.capitalize(),
+                               str(value), "-Approve"]
+                else:
+                    command = [*python, "--package-command", action, "--" + selector, str(value), "--approve"]
+                result = subprocess.run(command, capture_output=True, timeout=90)
+                self.assertEqual(result.returncode, expected, (result.stdout, result.stderr))
+                return result
+
+            for kind in ("skill", "powerup"):
+                for length in (48, 49, 80):
+                    with self.subTest(kind=kind, length=length):
+                        prefix = kind + (".example-" if length != 49 else "-example-")
+                        package_id = prefix.ljust(length, "a")
+                        native = kind == "powerup"
+                        invoke(native, "install", "package", package(kind, package_id, "1.0.0"))
+                        key = (f"kos-{kind}-{package_id}" if length == 48 else
+                               f"kosx-{kind}-{sha256(package_id.encode()).hexdigest()[:48]}")
+                        guides = [vault / f"{folder}/skills/{key}/SKILL.md" for folder in (".agents", ".claude")]
+
+                        def verify(version):
+                            entry = json_read(vault / REGISTRIES[kind])["packages"][package_id]
+                            self.assertEqual(entry["activeVersion"], version)
+                            installed = entry["versions"][version]
+                            self.assertEqual(installed["manifest"]["id"], package_id)
+                            self.assertIn(package_id, Path(installed["path"]).parts)
+                            content = guides[0].read_bytes()
+                            self.assertEqual(guides[1].read_bytes(), content)
+                            self.assertIn(f"name: {key}\n".encode(), content)
+                            self.assertIn(f"Use {package_id} {version}".encode(), content)
+                            self.assertEqual(entry["discovery"],
+                                             {"name": key, "sha256": sha256(content).hexdigest()})
+                            return content
+
+                        original = verify("1.0.0")
+                        invoke(not native, "update", "package", package(kind, package_id, "1.1.0"))
+                        self.assertNotEqual(verify("1.1.0"), original)
+                        invoke(native, "rollback", "id", package_id)
+                        self.assertEqual(verify("1.0.0"), original)
+
+                too_long = package(kind, (kind + "-").ljust(81, "a"), "1.0.0")
+                for native in (False, True) if shell else (False,):
+                    refused = invoke(native, "install", "package", too_long, expected=2)
+                    self.assertIn(b"PACKAGE_GUIDE_ID_TOO_LONG", refused.stdout + refused.stderr)
+
     def test_operation_reports_identify_the_product_separately_from_the_installer(self):
         base = ROOT / "test-output"
         base.mkdir(exist_ok=True)

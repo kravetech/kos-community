@@ -74,7 +74,7 @@ def resolve(vault, project, package_id):
             or skill_manifest["version"] != binding["version"] or skill_manifest.get("entrypoint") != "SKILL.md"
             or skill_manifest["integrity"].get("SKILL.md") != binding["sha256"]):
         raise Blocked("SHARED_SKILL_IDENTITY_CHANGED")
-    path = skill["path"] + "/SKILL.md"
+    path = packages.installed_path(skill, "SKILL.md")
     instructions = read_asset(vault, path)
     if digest(instructions) != binding["sha256"]:
         raise Blocked("SHARED_SKILL_CHANGED")

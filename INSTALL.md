@@ -1,10 +1,16 @@
 # Install KOS Community
 
-KOS Community 1.4.0 includes the installer for new and existing vaults. Obsidian is optional. Choose a new or empty folder for a new workspace, then open it in your preferred Markdown editor.
+KOS Community 1.5.0 includes the installer for new and existing vaults. Obsidian is optional. Choose a new or empty folder for a new workspace, then open it in your preferred Markdown editor.
 
 For guided setup, paste the [Community setup prompt](docs/prompts/setup.md) into Codex, Claude Code or Gemini CLI. Your agent retrieves the verified release and proposes the locations for you to review.
 
-For manual setup, download the named installer from the [Community release page](https://github.com/kravetech/kos-community/releases/latest). The named asset for this release is `kos-community-v1.4.0.zip`. Compare its SHA-256 with the checksum for that release. Extract the verified ZIP outside the target vault. Run the commands from the extracted package using Windows PowerShell 5.1 or PowerShell 7, or Bash with Python 3.10 or newer.
+For manual setup, download the named installer from the [Community release page](https://github.com/kravetech/kos-community/releases/latest). The named asset for this release is `kos-community-v1.5.0.zip`. Compare its SHA-256 with the checksum for that release. Extract the verified ZIP outside the target vault. Run the commands from the extracted package using Windows PowerShell 5.1 or PowerShell 7, or Bash with Python 3.10 or newer.
+
+## Package discovery
+
+Enabled free Skills and Power-Ups publish a guide in `.agents/skills` for Codex and Gemini and in `.claude/skills` for Claude. Keep these directories in the vault. The source Skill remains in its version directory as `SKILL.md.inactive`, including older versions. Installation grants no access to project data.
+
+To migrate an older installation, use the package action `--package-command refresh-guides --id <id>` or `-PackageCommand refresh-guides -Id <id>` against the selected vault. Review the plan before approval. The installer stops if a destination belongs to another tool or has been edited. Resolve the conflict before retrying. Use the recorded operation ID for restore.
 
 ## Guided setup
 
@@ -106,4 +112,4 @@ Open representative notes in your editor, inspect links and proposals, verify pr
 
 Use `enhance` for a recognized plain Obsidian vault. Minimal enhancement is the default. The complete profile also adds missing numbered folders. Existing notes stay in place. An unrelated nonempty notes folder requires manual review.
 
-For an interrupted operation, inspect the run journal before planning a rollback. Rollback preserves later user edits and can return exit code 4 for partial recovery. Validation and rollback can export both JSON and Markdown to separate new files outside the vault. The rollback exports record the final recovery status. To reproduce the entire original vault, restore the verified full backup into a fresh folder. See the [operation and recovery guide](docs/INSTALLER-V1.2.md) and [package management](docs/PACKAGES-V1.md).
+For an interrupted operation, inspect the run journal before planning a restore. Restore preserves later user edits and can return exit code 4 for partial recovery. Validation and restore can export both JSON and Markdown to separate new files outside the vault. The restore exports record the final recovery status. To reproduce the entire original vault, restore the verified full backup into a fresh folder. See the [operation and recovery guide](docs/INSTALLER-V1.2.md) and [package management](docs/PACKAGES-V1.md).

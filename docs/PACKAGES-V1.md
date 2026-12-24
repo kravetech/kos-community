@@ -8,7 +8,7 @@ Use `install.ps1 -Target <vault> -PackageCommand <command>` or
 `./install.sh --target <vault> --package-command <command>`. Commands: `validate`,
 `install`, `list`, `enable`, `disable`, `update`, `rollback`, `uninstall`.
 Supply `-Package <directory-or-kospkg>` / `--package` for validate/install/update,
-and `-Id <id>` / `--id` for other lifecycle commands. Package rollback selects the
+and `-Id <id>` / `--id` for other lifecycle commands. Package restore selects the
 previous version or explicit `-Version` / `--version`. Use dry-run, inspect the
 plan, then approve. Nonempty permission requests additionally need
 `-ApprovePermissions` / `--approve-permissions`, including changed permissions.
@@ -59,6 +59,10 @@ consumers must enforce global enabled status and exact installed identity.
 
 Same ID/version with different manifest or content is blocked. Updates preserve
 previous versions and enabled state. Reinstalling an identical package is a no-op.
+Power-Up and Skill IDs can be up to 80 characters long. IDs of 49–80 characters
+use a compact, stable discovery folder under both `.agents/skills` and
+`.claude/skills`. Registries, installed package paths and CLI commands use the
+full ID. IDs up to 48 characters keep their existing discovery folder names.
 Enable verifies integrity; disabling/uninstalling a dependency used by an enabled
 package is blocked. Uninstall removes only manifest-declared, unchanged code.
 Modified package files stop removal. User data and configuration remain.

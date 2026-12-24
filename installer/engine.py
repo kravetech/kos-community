@@ -257,6 +257,8 @@ def evidence(root, files):
             entries = data.get("entrypoints", [data.get("entrypoint", "SKILL.md")])
             paths = [str(Path(rel).parent / entry).replace("\\", "/") for entry in entries if isinstance(entry, str)] if isinstance(entries, list) else []
             try:
+                paths = [p + ".inactive" if p.startswith(".agents/skills/") and p.endswith("/SKILL.md")
+                         and safe(root, p + ".inactive").is_file() else p for p in paths]
                 valid = bool(paths) and all(safe(root, p).is_file() for p in paths)
             except (ValueError, TypeError):
                 valid = False

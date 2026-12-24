@@ -1,9 +1,9 @@
 {
   "schemaVersion": "1.0.0",
   "edition": "community",
-  "communityVersion": "1.4.0",
-  "starterKitVersion": "1.4.0",
-  "installerVersion": "1.4.0",
+  "communityVersion": "1.5.0",
+  "starterKitVersion": "1.5.0",
+  "installerVersion": "1.5.0",
   "kosContractVersion": "1.0.0",
   "profile": "standard",
   "providers": [],

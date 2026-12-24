@@ -157,6 +157,51 @@ def dependencies(manifest, all_packages):
         visit(name)
 
 
+def installed_path(record, rel):
+    if record.get("storage") == "kos-inert/v1" and rel == "SKILL.md":
+        rel += ".inactive"
+    return record["path"] + "/" + relative(rel)
+
+
+def check_host(manifest, state):
+    if not supports_edition(manifest["supportedEditions"], state["edition"]):
+        raise Blocked("PACKAGE_EDITION_INCOMPATIBLE")
+    if not compatible(manifest["compatibility"], state["kosContractVersion"]):
+        raise Blocked("PACKAGE_CONTRACT_INCOMPATIBLE")
+    if not set(manifest.get("requiredCapabilities", [])) <= set(state["capabilities"]):
+        raise Blocked("PACKAGE_CAPABILITY_MISSING")
+    if any(manifest.get(key, "free") != "free" for key in ("offer", "access", "salesModel", "tier")) or manifest.get("premium"):
+        raise Blocked("PACKAGE_REQUIRES_PRO")
+    if manifest["type"] in REGISTRIES:
+        if len(manifest["id"]) > 80:
+            raise Blocked("PACKAGE_GUIDE_ID_TOO_LONG")
+        if manifest["type"] == "skill" and any(
+                rel.casefold() == "skill.md.inactive" or
+                (rel != "SKILL.md" and rel.split("/")[-1].casefold() == "skill.md")
+                for rel in manifest["integrity"]):
+            raise Blocked("PACKAGE_RESERVED_SKILL_PATH")
+
+
+def check_graph(root, state, data):
+    packages = {}
+    for registry, data_set in data.items():
+        for name, entry in data_set["packages"].items():
+            if name in packages or entry["activeVersion"] not in entry["versions"]:
+                raise Blocked("PACKAGE_IDENTITY_CONFLICT")
+            packages[name] = entry
+            for ver, record in entry["versions"].items():
+                verify_installed(root, record)
+                m = record["manifest"]
+                if (m["id"] != name or m["version"] != ver or REGISTRIES.get(m["type"], GENERIC) != registry):
+                    raise Blocked("PACKAGE_IDENTITY_CONFLICT")
+                if entry["enabled"] and entry["activeVersion"] == ver:
+                    check_host(m, state)
+    for entry in packages.values():
+        if entry["enabled"]:
+            dependencies(entry["versions"][entry["activeVersion"]]["manifest"], packages)
+    return packages
+
+
 def verify_installed(root, record):
     base = record["path"]
     relative(base)
@@ -172,10 +217,107 @@ def verify_installed(root, record):
         raise Blocked("PACKAGE_MANIFEST_MODIFIED")
     if manifest["type"] == "skill" and json_read(safe(root, base + "/skill.json")) != manifest:
         raise Blocked("SKILL_MANIFEST_MODIFIED")
+    if manifest["type"] == "skill" and record.get("storage") == "kos-inert/v1" and current_hash(root, base + "/SKILL.md") is not None:
+        raise Blocked("UNEXPECTED_DISCOVERABLE_SKILL")
     for rel, expected in manifest["integrity"].items():
-        if current_hash(root, base + "/" + relative(rel)) != expected:
+        if current_hash(root, installed_path(record, rel)) != expected:
             raise Blocked("PACKAGE_INSTALLED_MODIFIED")
     return True
+
+
+def _remove(root, planned, payload, path):
+    planned["items"].append({"path": path, "classification": "OLDER_MANAGED", "action": "REMOVE",
+                             "currentHash": current_hash(root, path), "ownership": "extension-owned"})
+    payload[path] = None
+
+
+def _guide(entry):
+    record = entry["versions"][entry["activeVersion"]]
+    m = record["manifest"]
+    # Only explicit workflow entrypoints are eligible. No script execution or README guessing.
+    workflow = "SKILL.md" if m["type"] == "skill" else m.get("workflow", m["entrypoints"][0])
+    if workflow not in m["entrypoints"] or workflow not in m["integrity"]:
+        raise Blocked("PACKAGE_WORKFLOW_MISSING")
+    if not workflow.endswith((".md", ".json")) or not re.fullmatch(r"[a-zA-Z0-9._ /-]+", workflow):
+        raise Blocked("PACKAGE_WORKFLOW_UNSUPPORTED")
+    package_id = m["id"]
+    key = f"kos-{m['type']}-{package_id}"
+    if len(package_id) > 48:
+        token = digest(package_id.encode("ascii"))[:48]
+        key = f"kosx-{m['type']}-{token}"
+    document = (f"---\nname: {key}\ndescription: Use {m['id']} {m['version']} when its workflow is requested.\n---\n\n"
+                f"Check the vault instructions and project permission before use. Read the installed workflow at "
+                f"\x60{installed_path(record, workflow)}\x60 relative to the vault root. "
+                f"Confirm its SHA-256 is {m['integrity'][workflow]} before use. "
+                "Ask before reading project sources or writing results. Never run package scripts automatically.\n")
+    return key, document.encode("utf-8")
+
+
+def check_discovery(root, entry):
+    record = entry["versions"][entry["activeVersion"]]
+    if record["manifest"]["type"] not in REGISTRIES:
+        return
+    if record["manifest"]["type"] == "skill" and any(
+            item.get("storage") != "kos-inert/v1" for item in entry["versions"].values()):
+        raise Blocked("GUIDE_LEGACY_REVIEW_REQUIRED")
+    if not entry["enabled"]:
+        if "discovery" in entry:
+            raise Blocked("GUIDE_DISABLED")
+        return
+    name, content = _guide(entry)
+    if entry.get("discovery") != {"name": name, "sha256": digest(content)}:
+        raise Blocked("GUIDE_RECEIPT_CONFLICT")
+    if any(current_hash(root, f"{folder}/skills/{name}/SKILL.md") != digest(content)
+           for folder in (".agents", ".claude")):
+        raise Blocked("GUIDE_CONFLICT_REVIEW_REQUIRED")
+
+
+def _project(root, planned, payload, old, new):
+    previous = old.get("discovery") if old else None
+    target = new and new["enabled"]
+    if not previous and not target:
+        return
+    name, content = _guide(new if target else old)
+    if previous and (previous.get("name") != name or previous.get("sha256") != digest(_guide(old)[1])):
+        raise Blocked("GUIDE_RECEIPT_CONFLICT")
+    for folder in (".agents", ".claude"):
+        path = f"{folder}/skills/{name}/SKILL.md"
+        if current_hash(root, path) != (previous["sha256"] if previous else None):
+            raise Blocked("GUIDE_CONFLICT_REVIEW_REQUIRED")
+        if target:
+            _metadata_item(root, planned, payload, path, content)
+        else:
+            _remove(root, planned, payload, path)
+    if target:
+        new["discovery"] = {"name": name, "sha256": digest(content)}
+    elif new:
+        new.pop("discovery", None)
+
+
+def _finish(root, state, planned, payload, data, reg_path, package_id, old):
+    reg = data[reg_path]
+    entry = reg["packages"].get(package_id)
+    all_packages = {k: e for r in data.values() for k, e in r["packages"].items()}
+    for item in all_packages.values():
+        if item["enabled"]:
+            m = item["versions"][item["activeVersion"]]["manifest"]
+            check_host(m, state)
+            dependencies(m, all_packages)
+    if reg_path == REGISTRIES["skill"] and entry:
+        for record in entry["versions"].values():
+            if record.get("storage") == "kos-inert/v1":
+                continue
+            check_host(record["manifest"], state)
+            source = record["path"] + "/SKILL.md"
+            if current_hash(root, source + ".inactive") is not None:
+                raise Blocked("GUIDE_CONFLICT_REVIEW_REQUIRED")
+            _metadata_item(root, planned, payload, source + ".inactive", safe(root, source).read_bytes())
+            _remove(root, planned, payload, source)
+            record["storage"] = "kos-inert/v1"
+    if reg_path in REGISTRIES.values():
+        _project(root, planned, payload, old, entry)
+    _metadata_item(root, planned, payload, reg_path, encoded(reg))
+    return planned, payload
 
 
 def plan_package(root, command, package=None, package_id=None, selected_version=None, trust=None, permission_approval=False):
@@ -196,15 +338,17 @@ def plan_package(root, command, package=None, package_id=None, selected_version=
     if command == "list":
         planned["packages"] = all_packages
         return planned, payload
+    check_graph(root, state, data)
     if command in {"install", "update", "validate"}:
         if package is None:
             raise Blocked("PACKAGE_REQUIRED")
         manifest, blobs, identity = read_package(package, trust, contract_version=state["kosContractVersion"])
         package_id = manifest["id"]
-        if not supports_edition(manifest["supportedEditions"], state["edition"]):
-            raise Blocked("PACKAGE_EDITION_INCOMPATIBLE")
-        if not set(manifest.get("requiredCapabilities", [])) <= set(state["capabilities"]):
-            raise Blocked("PACKAGE_CAPABILITY_MISSING")
+        check_host(manifest, state)
+        prior = all_packages.get(package_id, {}).get("activeVersion")
+        if ("predecessor" in manifest and manifest["predecessor"] != prior or
+                manifest.get("fullInstall", True) is not True and not manifest.get("predecessor")):
+            raise Blocked("PACKAGE_PREDECESSOR_REQUIRED")
         dependencies(manifest, all_packages)
         planned["permissions"] = manifest["permissions"]
         if command == "validate":
@@ -241,20 +385,23 @@ def plan_package(root, command, package=None, package_id=None, selected_version=
             if "skill.json" in blobs:
                 raise Blocked("PACKAGE_RESERVED_MANIFEST_PATH")
             installed_files["skill.json"] = encoded(manifest)
+            installed_files["SKILL.md.inactive"] = installed_files.pop("SKILL.md")
         for rel, blob in sorted(installed_files.items()):
             destination = base + "/" + relative(rel)
             _metadata_item(root, planned, payload, destination, blob)
             planned["items"][-1]["ownership"] = "extension-owned"
         entry = copy.deepcopy(existing) if existing else {"enabled": manifest["enabledByDefault"], "versions": {}}
         entry["versions"][package_version] = {"path": base, "identity": identity, "manifest": manifest}
+        if manifest["type"] == "skill":
+            entry["versions"][package_version]["storage"] = "kos-inert/v1"
         entry["previousVersion"] = entry.get("activeVersion")
         entry["activeVersion"] = package_version
         reg["packages"][package_id] = entry
-        _metadata_item(root, planned, payload, reg_path, encoded(reg))
-        return planned, payload
+        return _finish(root, state, planned, payload, data, reg_path, package_id, existing)
     if package_id not in all_packages:
         raise Blocked("PACKAGE_NOT_INSTALLED")
     entry = all_packages[package_id]
+    old = copy.deepcopy(entry)
     reg_path = next(p for p, r in data.items() if package_id in r["packages"])
     if command in {"disable", "uninstall", "rollback"}:
         for name, dependent in all_packages.items():
@@ -280,14 +427,13 @@ def plan_package(root, command, package=None, package_id=None, selected_version=
         for record in entry["versions"].values():
             verify_installed(root, record)
             for rel in [*record["manifest"]["integrity"], "manifest.json"] + (["skill.json"] if record["manifest"]["type"] == "skill" else []):
-                destination = record["path"] + "/" + relative(rel)
+                destination = installed_path(record, rel)
                 planned["items"].append({"path": destination, "classification": "OLDER_MANAGED", "action": "REMOVE", "currentHash": current_hash(root, destination), "ownership": "extension-owned"})
                 payload[destination] = None
         del data[reg_path]["packages"][package_id]
-    else:
+    elif command != "refresh-guides":
         raise Blocked("PACKAGE_COMMAND_INVALID")
-    _metadata_item(root, planned, payload, reg_path, encoded(data[reg_path]))
-    return planned, payload
+    return _finish(root, state, planned, payload, data, reg_path, package_id, old)
 
 
 def effective_config(defaults, global_config, project_config):
@@ -322,6 +468,10 @@ def resolve_powerup(root, package_id, project=None):
     record = entry["versions"][selected]
     verify_installed(root, record)
     manifest = record["manifest"]
+    state = state_read(root)
+    all_packages = check_graph(root, state, registries(root))
+    check_host(manifest, state)
+    dependencies(manifest, all_packages)
     if project and manifest["scope"] == "global":
         raise Blocked("PACKAGE_SCOPE_CONFLICT")
     global_path = safe(root, "00 - System/Config/Power-Ups/" + package_id + ".json")

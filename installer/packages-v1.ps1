@@ -83,13 +83,58 @@ function Get-KosRegistries([string]$Root) {
         Assert-KosSchema 'registry' $data;$result[$rel]=$data
     };return $result
 }
+function Get-KosInstalledPath($Record,[string]$Relative) {
+    Test-KosRelative $Relative
+    if($Record['storage'] -ceq 'kos-inert/v1' -and $Relative -ceq 'SKILL.md'){$Relative+='.inactive'}
+    return $Record.path+'/'+$Relative
+}
+function Test-KosPackageHost($Manifest,$State) {
+    $supported=@($Manifest.supportedEditions | ForEach-Object { Get-KosCanonicalEdition $_ })
+    if((Get-KosCanonicalEdition $State.edition) -notin $supported){throw 'PACKAGE_EDITION_INCOMPATIBLE'}
+    $contract=[version]$State.kosContractVersion
+    if($contract -lt [version]$Manifest.compatibility.min -or $contract -ge [version]$Manifest.compatibility.maxExclusive){throw 'PACKAGE_CONTRACT_INCOMPATIBLE'}
+    foreach($cap in $Manifest['requiredCapabilities']){if($cap -cnotin $State.capabilities){throw 'PACKAGE_CAPABILITY_MISSING'}}
+    foreach($key in @('offer','access','salesModel','tier')){
+        if($Manifest.Contains($key) -and $Manifest[$key] -cne 'free'){throw 'PACKAGE_REQUIRES_PRO'}
+    }
+    if($Manifest['premium']){throw 'PACKAGE_REQUIRES_PRO'}
+    if($Manifest.type -in @('skill','powerup') -and $Manifest.id.Length -gt 80){throw 'PACKAGE_GUIDE_ID_TOO_LONG'}
+    if($Manifest.type -eq 'skill'){
+        foreach($rel in $Manifest.integrity.psbase.Keys){
+            if($rel -ieq 'SKILL.md.inactive' -or ($rel -cne 'SKILL.md' -and $rel -match '(^|/)skill\.md$')){
+                throw 'PACKAGE_RESERVED_SKILL_PATH'
+            }
+        }
+    }
+}
+function Test-KosPackageGraph($Root,$State,$Data,$All,[switch]$Staged) {
+    foreach($registry in $Data.psbase.Keys){
+        foreach($key in $Data[$registry].packages.psbase.Keys){
+            $entry=$Data[$registry].packages[$key]
+            if(-not $entry.versions.Contains($entry.activeVersion)){throw 'PACKAGE_IDENTITY_CONFLICT'}
+            foreach($ver in $entry.versions.psbase.Keys){
+                $record=$entry.versions[$ver]
+                if(-not $Staged){Test-KosInstalled $Root $record}
+                $m=$record.manifest
+                $expected=if($script:KosRegistries.Contains($m.type)){$script:KosRegistries[$m.type]}else{$script:KosGeneric}
+                if($expected -cne $registry -or $m.id -cne $key -or $m.version -cne $ver){throw 'PACKAGE_IDENTITY_CONFLICT'}
+            }
+            if($entry.enabled){
+                $active=$entry.versions[$entry.activeVersion].manifest
+                Test-KosPackageHost $active $State
+                Test-KosDependencies $active $All
+            }
+        }
+    }
+}
 function Test-KosInstalled([string]$Root,$Record) {
     Test-KosRelative $Record.path;Assert-KosSchema 'package' $Record.manifest
     if($Record.path -cne ($script:KosHomes[$Record.manifest.type]+'/'+$Record.manifest.id+'/'+$Record.manifest.version)){throw 'PACKAGE_RESERVED_PATH'}
     if((Get-KosHash (Get-KosBytes $Record.manifest)) -cne $Record.identity){throw 'REGISTRY_IDENTITY_CHANGED'}
     if((Get-KosJson (Read-KosJson (Get-KosSafe $Root ($Record.path+'/manifest.json')))) -cne (Get-KosJson $Record.manifest)){throw 'PACKAGE_MANIFEST_MODIFIED'}
     if($Record.manifest.type -eq 'skill' -and (Get-KosJson (Read-KosJson (Get-KosSafe $Root ($Record.path+'/skill.json')))) -cne (Get-KosJson $Record.manifest)){throw 'SKILL_MANIFEST_MODIFIED'}
-    foreach($rel in $Record.manifest.integrity.psbase.Keys){Test-KosRelative $rel;if((Get-KosCurrent $Root ($Record.path+'/'+$rel)) -cne $Record.manifest.integrity[$rel]){throw 'PACKAGE_INSTALLED_MODIFIED'}}
+    if($Record.manifest.type -eq 'skill' -and $Record['storage'] -ceq 'kos-inert/v1' -and $null -ne (Get-KosCurrent $Root ($Record.path+'/SKILL.md'))){throw 'UNEXPECTED_DISCOVERABLE_SKILL'}
+    foreach($rel in $Record.manifest.integrity.psbase.Keys){if((Get-KosCurrent $Root (Get-KosInstalledPath $Record $rel)) -cne $Record.manifest.integrity[$rel]){throw 'PACKAGE_INSTALLED_MODIFIED'}}
 }
 function Test-KosDependencies($Manifest,$All) {
     $graph=@{}
@@ -104,6 +149,65 @@ function Test-KosDependencies($Manifest,$All) {
     }
     foreach($key in @($graph.psbase.Keys)){Visit-KosDependency $key}
 }
+function Add-KosRemoval($Root,$Plan,$Payload,$Path) {
+    $Plan.items.Add(@{path=$Path;classification='OLDER_MANAGED';action='REMOVE';currentHash=(Get-KosCurrent $Root $Path);ownership='extension-owned'})
+    $Payload[$Path]=$null
+}
+function Get-KosWorkflowGuide($Entry) {
+    $record=$Entry.versions[$Entry.activeVersion]
+    $m=$record.manifest
+    $workflow=if($m.type -eq 'skill'){'SKILL.md'}elseif($m.Contains('workflow')){$m.workflow}else{$m.entrypoints[0]}
+    if($workflow -cnotin $m.entrypoints -or -not $m.integrity.Contains($workflow)){throw 'PACKAGE_WORKFLOW_MISSING'}
+    if($workflow -cnotmatch '^[a-zA-Z0-9._ /-]+\.(md|json)$'){throw 'PACKAGE_WORKFLOW_UNSUPPORTED'}
+    $name='kos-'+$m.type+'-'+$m.id
+    if($m.id.Length -gt 48){
+        $token=(Get-KosHash ($script:Utf8.GetBytes($m.id))).Substring(0,48)
+        $name='kosx-'+$m.type+'-'+$token
+    }
+    $lines=@('---',('name: '+$name),('description: Use '+$m.id+' '+$m.version+' when its workflow is requested.'),'---','',
+        ('Check the vault instructions and project permission before use. Read the installed workflow at '+[char]96+
+        (Get-KosInstalledPath $record $workflow)+[char]96+' relative to the vault root. Confirm its SHA-256 is '+
+        $m.integrity[$workflow]+' before use. Ask before reading project sources or writing results. Never run package scripts automatically.'),'')
+    $bytes=$script:Utf8.GetBytes(($lines -join [char]10))
+    return @{name=$name;bytes=$bytes;sha256=(Get-KosHash $bytes)}
+}
+function Complete-KosPackagePlan($Root,$State,$Data,$Plan,$Payload,$RegPath,$Id,$Old) {
+    $reg=$Data[$RegPath]
+    $entry=$reg.packages[$Id]
+    $all=@{}
+    foreach($r in $Data.psbase.Values){foreach($key in $r.packages.psbase.Keys){$all[$key]=$r.packages[$key]}}
+    Test-KosPackageGraph $Root $State $Data $all -Staged
+    if($RegPath -eq $script:KosRegistries.skill -and $entry){
+        foreach($record in $entry.versions.psbase.Values){
+            if($record['storage'] -ceq 'kos-inert/v1'){continue}
+            Test-KosPackageHost $record.manifest $State
+            $source=$record.path+'/SKILL.md'
+            if($null -ne (Get-KosCurrent $Root ($source+'.inactive'))){throw 'GUIDE_CONFLICT_REVIEW_REQUIRED'}
+            Add-KosMetadata $Root $Plan $Payload ($source+'.inactive') ([IO.File]::ReadAllBytes((Get-KosSafe $Root $source)))
+            Add-KosRemoval $Root $Plan $Payload $source
+            $record.storage='kos-inert/v1'
+        }
+    }
+    if($RegPath -in $script:KosRegistries.psbase.Values){
+        $previous=if($Old){$Old['discovery']}
+        $target=$entry -and $entry.enabled
+        if($previous -or $target){
+            $guide=if($target){Get-KosWorkflowGuide $entry}else{Get-KosWorkflowGuide $Old}
+            if($previous -and ($previous.name -cne $guide.name -or $previous.sha256 -cne (Get-KosWorkflowGuide $Old).sha256)){throw 'GUIDE_RECEIPT_CONFLICT'}
+            $expected=if($previous){$previous.sha256}
+            foreach($folder in @('.agents','.claude')){
+                $path=$folder+'/skills/'+$guide.name+'/SKILL.md'
+                if((Get-KosCurrent $Root $path) -cne $expected){throw 'GUIDE_CONFLICT_REVIEW_REQUIRED'}
+                if($target){Add-KosMetadata $Root $Plan $Payload $path $guide.bytes}
+                else{Add-KosRemoval $Root $Plan $Payload $path}
+            }
+            if($target){$entry.discovery=@{name=$guide.name;sha256=$guide.sha256}}
+            elseif($entry){$entry.Remove('discovery')}
+        }
+    }
+    Add-KosMetadata $Root $Plan $Payload $RegPath (Get-KosBytes $reg)
+    return @{plan=$Plan;payload=$Payload}
+}
 function New-KosPackagePlan([string]$Root,[string]$Command,[string]$Package,[string]$Id,[string]$Version,[string]$Trust,[bool]$ApprovePermissions) {
     $state=Get-KosState $Root;if(-not $state){throw 'PACKAGE_REQUIRES_MANAGED_KOS'}
     $data=Get-KosRegistries $Root;$all=@{}
@@ -113,11 +217,14 @@ function New-KosPackagePlan([string]$Root,[string]$Command,[string]$Package,[str
     $planned.communityVersion = $state['communityVersion']
     $planned.installerVersion = $state['installerVersion']
     if($Command -eq 'list'){$planned.packages=$all;return @{plan=$planned;payload=$payload}}
+    Test-KosPackageGraph $Root $state $data $all
     if($Command -in @('install','update','validate')){
         $parsed=Read-KosPackage $Package $Trust $state.kosContractVersion;$manifest=$parsed.manifest;$Id=$manifest.id
-        $stateEdition=Get-KosCanonicalEdition $state.edition;$supported=@($manifest.supportedEditions | ForEach-Object {Get-KosCanonicalEdition $_})
-        if($stateEdition -notin $supported){throw 'PACKAGE_EDITION_INCOMPATIBLE'}
-        foreach($cap in $manifest['requiredCapabilities']){if($cap -notin $state.capabilities){throw 'PACKAGE_CAPABILITY_MISSING'}}
+        Test-KosPackageHost $manifest $state
+        $prior=if($all.Contains($Id)){$all[$Id].activeVersion}
+        if(($manifest.Contains('predecessor') -and $manifest.predecessor -cne $prior) -or
+           ($manifest.Contains('fullInstall') -and $manifest.fullInstall -isnot [bool]) -or
+           ($manifest.Contains('fullInstall') -and -not $manifest.fullInstall -and -not $manifest['predecessor'])){throw 'PACKAGE_PREDECESSOR_REQUIRED'}
         Test-KosDependencies $manifest $all;$planned.permissions=$manifest.permissions
         if($Command -eq 'validate'){return @{plan=$planned;payload=$payload}}
         $regPath=if($script:KosRegistries.Contains($manifest.type)){$script:KosRegistries[$manifest.type]}else{$script:KosGeneric};$reg=$data[$regPath];$existing=$all[$Id]
@@ -134,16 +241,21 @@ function New-KosPackagePlan([string]$Root,[string]$Command,[string]$Package,[str
         $base=$script:KosHomes[$manifest.type]+'/'+$Id+'/'+$pkgVersion
         if((Test-Path -LiteralPath (Get-KosSafe $Root $base)) -and @((Get-KosInventory (Get-KosSafe $Root $base)) | Where-Object {$_.kind -ne 'directory'}).Count){throw 'IMMUTABLE_VERSION_DIRECTORY_EXISTS'}
         $blobs=$parsed.payload;$blobs['manifest.json']=Get-KosBytes $manifest
-        if($manifest.type -eq 'skill'){if($blobs.Contains('skill.json')){throw 'PACKAGE_RESERVED_MANIFEST_PATH'};$blobs['skill.json']=Get-KosBytes $manifest}
+        if($manifest.type -eq 'skill'){
+            $blobs['skill.json']=Get-KosBytes $manifest
+            $blobs['SKILL.md.inactive']=$blobs['SKILL.md']
+            $blobs.Remove('SKILL.md')
+        }
         foreach($rel in @($blobs.psbase.Keys | Sort-Object)){
             Test-KosRelative $rel;Add-KosMetadata $Root $planned $payload ($base+'/'+$rel) $blobs[$rel];$planned.items[$planned.items.Count-1].ownership='extension-owned'
         }
-        $entry=if($existing){$existing}else{@{enabled=$manifest.enabledByDefault;versions=@{}}}
+        $entry=if($existing){Convert-KosJson (Get-KosJson $existing)}else{@{enabled=$manifest.enabledByDefault;versions=@{}}}
         $entry.versions[$pkgVersion]=@{path=$base;identity=$parsed.identity;manifest=$manifest};$entry.previousVersion=$entry['activeVersion'];$entry.activeVersion=$pkgVersion;$reg.packages[$Id]=$entry
-        Add-KosMetadata $Root $planned $payload $regPath (Get-KosBytes $reg)
-        return @{plan=$planned;payload=$payload}
+        if($manifest.type -eq 'skill'){$entry.versions[$pkgVersion].storage='kos-inert/v1'}
+        return Complete-KosPackagePlan $Root $state $data $planned $payload $regPath $Id $existing
     }
     if(-not $all.Contains($Id)){throw 'PACKAGE_NOT_INSTALLED'};$entry=$all[$Id];$regPath=@($data.psbase.Keys | Where-Object {$data[$_].packages.Contains($Id)})[0]
+    $old=Convert-KosJson (Get-KosJson $entry)
     if($Command -in @('disable','uninstall','rollback')){
         foreach($name in $all.psbase.Keys){$dependent=$all[$name];if($name -ne $Id -and $dependent.enabled -and $dependent.versions[$dependent.activeVersion].manifest.dependencies.Contains($Id)){throw 'PACKAGE_HAS_ACTIVE_DEPENDENTS'}}
     }
@@ -158,14 +270,15 @@ function New-KosPackagePlan([string]$Root,[string]$Command,[string]$Package,[str
             foreach($record in $entry.versions.psbase.Values){Test-KosInstalled $Root $record
                 $owned=@($record.manifest.integrity.psbase.Keys)+@('manifest.json');if($record.manifest.type -eq 'skill'){$owned+=@('skill.json')}
                 foreach($rel in $owned){
-                    Test-KosRelative $rel;$destination=$record.path+'/'+$rel
+                    $destination=Get-KosInstalledPath $record $rel
                     $planned.items.Add(@{path=$destination;classification='OLDER_MANAGED';action='REMOVE';currentHash=(Get-KosCurrent $Root $destination);ownership='extension-owned'});$payload[$destination]=$null
                 }
             };$data[$regPath].packages.Remove($Id)
         }
+        'refresh-guides' {}
         default {throw 'PACKAGE_COMMAND_INVALID'}
     }
-    Add-KosMetadata $Root $planned $payload $regPath (Get-KosBytes $data[$regPath]);return @{plan=$planned;payload=$payload}
+    return Complete-KosPackagePlan $Root $state $data $planned $payload $regPath $Id $old
 }
 
 function New-KosRollbackPlan([string]$Root,[string]$RunId) {
@@ -207,7 +320,12 @@ function New-KosRollbackPlan([string]$Root,[string]$RunId) {
         $plan.items.Add(@{path=$rel;action=$action;classification=$class;currentHash=$actual})
     }
     $plan.recovery=if(@($plan.items | Where-Object {$_.action -in @('BLOCK','PRESERVE')}).Count){'incomplete'}else{'complete'}
-    if($plan.recovery -eq 'incomplete'){foreach($item in $plan.items){if($item.path -match '(kos-installation.json|skills.json|power-ups.json|packages.json|capabilities.json)$'){$item.action='PRESERVE'}}}
+    if($plan.recovery -eq 'incomplete'){
+        foreach($item in $plan.items){
+            if(($journal['operation'] -like 'package *' -and $item.action -eq 'RESTORE') -or
+               $item.path -match '(kos-installation.json|skills.json|power-ups.json|packages.json|capabilities.json)$'){$item.action='PRESERVE'}
+        }
+    }
     return @{plan=$plan;payload=$payload}
 }
 function Test-KosInstallation([string]$Root, $InstalledRelease=$null) {
@@ -227,7 +345,36 @@ function Test-KosInstallation([string]$Root, $InstalledRelease=$null) {
         $evidence=Get-KosEvidence $Root $files;foreach($key in $evidence.psbase.Keys){if(@($evidence[$key] | Where-Object {-not $_.valid}).Count){$findings.Add(@{rule='CAPABILITY_STALE';path=$key;severity='error'})}}
         $caps=Read-KosJson (Get-KosSafe $Root $script:KosCaps);Assert-KosSchema 'capabilities' $caps
         if((@($state.capabilities | Sort-Object) -join '|') -cne (@($caps.capabilities | ForEach-Object {$_.id} | Sort-Object) -join '|')){$findings.Add(@{rule='CAPABILITY_STATE_MISMATCH';path=$script:KosCaps;severity='error'})}
-        foreach($registry in (Get-KosRegistries $Root).psbase.Values){foreach($entry in $registry.packages.psbase.Values){foreach($record in $entry.versions.psbase.Values){try{Test-KosInstalled $Root $record}catch{$findings.Add(@{rule='PACKAGE_INTEGRITY';path=$record.path;severity='error'})}}}}
+        $registries=Get-KosRegistries $Root
+        $all=@{}
+        foreach($registry in $registries.psbase.Values){
+            foreach($id in $registry.packages.psbase.Keys){
+                if($all.Contains($id)){$findings.Add(@{rule='PACKAGE_DUPLICATE_ID';path='';severity='error'})}
+                $all[$id]=$registry.packages[$id]
+            }
+        }
+        try{
+            Test-KosPackageGraph $Root $state $registries $all
+            foreach($entry in $all.psbase.Values){
+                $type=$entry.versions[$entry.activeVersion].manifest.type
+                if($type -notin @('skill','powerup')){continue}
+                $active=$entry.versions[$entry.activeVersion]
+                if(-not $entry['discovery'] -and ($entry.enabled -or ($type -eq 'skill' -and -not $active.Contains('storage')))){
+                    $findings.Add(@{rule='GUIDE_LEGACY_REVIEW_REQUIRED';path=$active.path;severity='warning'})
+                    continue
+                }
+                if($type -eq 'skill' -and @($entry.versions.psbase.Values | Where-Object {$_['storage'] -cne 'kos-inert/v1'}).Count){throw 'GUIDE_LEGACY_REVIEW_REQUIRED'}
+                if(-not $entry.enabled){
+                    if($entry.Contains('discovery')){throw 'GUIDE_DISABLED'}
+                    continue
+                }
+                $guide=Get-KosWorkflowGuide $entry
+                if($entry.discovery.name -cne $guide.name -or $entry.discovery.sha256 -cne $guide.sha256){throw 'GUIDE_RECEIPT_CONFLICT'}
+                foreach($folder in @('.agents','.claude')){
+                    if((Get-KosCurrent $Root ($folder+'/skills/'+$guide.name+'/SKILL.md')) -cne $guide.sha256){throw 'GUIDE_CONFLICT_REVIEW_REQUIRED'}
+                }
+            }
+        }catch{$findings.Add(@{rule='PACKAGE_GRAPH_OR_DISCOVERY_REVIEW';path='';severity='error'})}
         foreach($provider in $state.providers){
             $matching=@($caps.capabilities | Where-Object {$_.id -eq ('kos.provider.'+$provider)})
             $rel=if($matching.Count){$matching[0].paths[0]}else{$provider.ToUpperInvariant()+'.md'}
@@ -255,7 +402,12 @@ function Merge-KosLayers($Defaults,$Global,$Project) {
     }};return $result
 }
 function Resolve-KosPowerUp([string]$Root,[string]$Id,[string]$Project='') {
-    $entry=(Get-KosRegistries $Root)[$script:KosRegistries.powerup].packages[$Id]
+    $data=Get-KosRegistries $Root
+    $all=@{}
+    foreach($r in $data.psbase.Values){foreach($key in $r.packages.psbase.Keys){if($all.Contains($key)){throw 'PACKAGE_DUPLICATE_ID'};$all[$key]=$r.packages[$key]}}
+    $state=Get-KosState $Root
+    Test-KosPackageGraph $Root $state $data $all
+    $entry=$data[$script:KosRegistries.powerup].packages[$Id]
     if(-not $entry){throw 'PACKAGE_NOT_INSTALLED'};$override=@{}
     if($Project){
         Test-KosRelative $Project;if($Project.Contains('/')){throw 'PROJECT_NAME_INVALID'}
@@ -265,6 +417,8 @@ function Resolve-KosPowerUp([string]$Root,[string]$Id,[string]$Project='') {
     $selected=if($override.Contains('version')){$override.version}else{$entry.activeVersion}
     if(-not $entry.versions.Contains($selected)){throw 'PROJECT_VERSION_NOT_INSTALLED'}
     $record=$entry.versions[$selected];Test-KosInstalled $Root $record;$manifest=$record.manifest
+    Test-KosPackageHost $manifest $state
+    Test-KosDependencies $manifest $all
     if($Project -and $manifest.scope -eq 'global'){throw 'PACKAGE_SCOPE_CONFLICT'}
     $path=Get-KosSafe $Root ('00 - System/Config/Power-Ups/'+$Id+'.json')
     $globalConfig=if(Test-Path -LiteralPath $path){Read-KosJson $path}else{@{}}

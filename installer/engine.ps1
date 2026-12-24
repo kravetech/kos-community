@@ -343,7 +343,14 @@ function Get-KosEvidence([string]$Root, $Files) {
             if($manifestCap){
                 $entries=if($data['entrypoints']){$data['entrypoints']}elseif($data['entrypoint']){@($data['entrypoint'])}else{@('SKILL.md')}
                 $parent=($rel -split '/' | Select-Object -SkipLast 1) -join '/';$paths=@();$valid=$true
-                foreach($entry in $entries){$candidate=if($parent){$parent+'/'+$entry}else{$entry};$paths+=@($candidate);try{if(-not (Test-Path -LiteralPath (Get-KosSafe $Root $candidate) -PathType Leaf)){$valid=$false}}catch{$valid=$false}}
+                foreach($entry in $entries){
+                    $candidate=if($parent){$parent+'/'+$entry}else{$entry}
+                    try{
+                        if($candidate -like '.agents/skills/*/SKILL.md' -and (Test-Path -LiteralPath (Get-KosSafe $Root ($candidate+'.inactive')) -PathType Leaf)){$candidate+='.inactive'}
+                        if(-not (Test-Path -LiteralPath (Get-KosSafe $Root $candidate) -PathType Leaf)){$valid=$false}
+                    }catch{$valid=$false}
+                    $paths+=@($candidate)
+                }
                 if(-not $found.Contains($manifestCap)){$found[$manifestCap]=@()};$found[$manifestCap]+=@{source=$rel;paths=$paths;valid=($valid -and $paths.Count -gt 0)}
             }
             if ($data['capabilities'] -isnot [array]) { continue }
@@ -692,7 +699,9 @@ function Write-KosTransaction($Tx,[string]$Relative,$Bytes,$Expected,[string]$Ow
     if($null -ne $Expected){
         $backupRel=$Tx.rel+'/backup/'+$Relative;$backup=Get-KosSafe $Tx.root $backupRel;$null=[IO.Directory]::CreateDirectory((Split-Path -Parent $backup))
         $original=[IO.File]::ReadAllBytes($path);if((Get-KosHash $original) -ne $Expected){throw 'TARGET_CHANGED_DURING_BACKUP'}
-        Write-KosDurable $backup $original $true;$entry.backup=$backupRel;Save-KosJournal $Tx
+        Write-KosDurable $backup $original $true
+        if((Get-KosCurrent $Tx.root $backupRel) -cne $Expected){throw 'BACKUP_HASH_MISMATCH'}
+        $entry.backup=$backupRel;Save-KosJournal $Tx
     }
     $parent=($Relative -split '/') | Select-Object -SkipLast 1;New-KosDirectory $Tx ($parent -join '/')
     if((Get-KosCurrent $Tx.root $Relative) -ne $Expected){throw 'TARGET_CHANGED_BEFORE_WRITE'}
@@ -703,7 +712,7 @@ function Write-KosTransaction($Tx,[string]$Relative,$Bytes,$Expected,[string]$Ow
 }
 function Get-KosReport($Plan,[string]$Status='PLANNED',[string]$Run='') {
     if($Plan['recovery'] -eq 'incomplete' -and $Status -in @('COMPLETE','complete','UNCHANGED')){$Status='INCOMPLETE'}
-    $lines = @('# KOS Community operation report', '', "Status: $Status", "Operation: $($Plan.operation)", "Target type: $($Plan.targetType)")
+    $lines = @('# KOS Community operation report', '', "Status: $Status", "Operation: $(if($Plan.operation -eq 'rollback'){'restore'}else{$Plan.operation})", "Target type: $($Plan.targetType)")
     if ($Plan['communityVersion']) { $lines += "KOS Community: $($Plan.communityVersion)" }
     elseif ($Plan.Contains('communityVersion')) { $lines += 'KOS Community: not recorded' }
     if ($Plan['previousCommunityVersion']) { $lines += "Previous KOS Community: $($Plan.previousCommunityVersion)" }
@@ -733,7 +742,7 @@ function Get-KosReport($Plan,[string]$Status='PLANNED',[string]$Run='') {
         $lines+=('New basename collisions: '+@($audit.newBasenameCollisions).Count+'; resolution regressions: '+@($audit.regressions).Count)
         foreach($item in $audit.regressions){$lines+=('- Link resolution regression: `'+$item.source+'` -> `'+$item.target+'`')}
     }
-    if($Run){$lines+=('Backup: '+$script:KosRuns+'/'+$Run+'/backup');$lines+=('Rollback: -Operation rollback -RunId '+$Run)}
+    if($Run){$lines+=('Backup: '+$script:KosRuns+'/'+$Run+'/backup');$lines+=('Restore: -Operation rollback -RunId '+$Run)}
     if ($Plan['requiredAction']) { $lines += $Plan.requiredAction }
     $lines+='User action: review preserved files, proposals and BLOCK items. Diagnostics omit file contents.'
     return ($lines -join "`n")+"`n"

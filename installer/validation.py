@@ -2,7 +2,7 @@
 import re
 from safety import Blocked, STATE, RUNS, inventory, json_read, safe
 from engine import CAPABILITIES, evidence, state_read
-from packages import registries, verify_installed
+from packages import registries, verify_installed, check_graph, check_discovery
 from contracts import check
 
 
@@ -34,7 +34,19 @@ def validate_installation(root, installed_release=None):
         check("capabilities", caps)
         if set(state["capabilities"]) != {c["id"] for c in caps["capabilities"]}:
             add("CAPABILITY_STATE_MISMATCH", CAPABILITIES)
-        for registry in registries(root).values():
+        data = registries(root)
+        try:
+            entries = check_graph(root, state, data)
+            for entry in entries.values():
+                active = entry["versions"][entry["activeVersion"]]
+                if active["manifest"]["type"] in {"powerup", "skill"} and not entry.get("discovery") and (
+                        entry["enabled"] or active["manifest"]["type"] == "skill" and "storage" not in active):
+                    add("GUIDE_LEGACY_REVIEW_REQUIRED", active["path"], "warning")
+                    continue
+                check_discovery(root, entry)
+        except (KeyError, TypeError, ValueError, OSError):
+            add("PACKAGE_GRAPH_OR_DISCOVERY_REVIEW")
+        for registry in data.values():
             for entry in registry["packages"].values():
                 for record in entry["versions"].values():
                     try:

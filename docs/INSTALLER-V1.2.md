@@ -1,6 +1,6 @@
 # KOS Community installation, upgrade and recovery
 
-This guide covers KOS Community 1.4.0 and KOS Core contract 1.0.0. The installer and distribution use the Community release number. The guide retains its historical filename for existing links. Check `installer/release.json` in your extracted kit for the exact versions. New installations use `edition: community`.
+This guide covers KOS Community 1.5.0 and KOS Core contract 1.0.0. The installer and distribution use the Community release number. The guide retains its historical filename for existing links. Check `installer/release.json` in your extracted kit for the exact versions. New installations use `edition: community`.
 
 ## Commands and approvals
 
@@ -24,7 +24,7 @@ legacy migration switch select inputs; they do not authorize writes.
 Existing answer-file invocations still create a new installation, but a nonempty
 target is refused. The old `Migration` switch maps to upgrade or enhancement and
 never authorizes overwrite. `AllowOverwrite` and `allow_overwrite: true` are
-rejected. Interrupted runs require journal review and rollback before replanning;
+rejected. Interrupted runs require journal review and restore before replanning;
 `Resume` no longer repeats unknown writes.
 
 ## Modes and migration
@@ -106,14 +106,14 @@ snapshot outside the target. Transaction backups cover only files the installer
 changes; they are not a full-vault backup. The old `backup_before_migration`
 answer is rejected because it never controlled a complete backup operation.
 
-Rollback uses `-Operation rollback -RunId <id> -Approve` or the equivalent Python
+Restore uses `-Operation rollback -RunId <id> -Approve` or the equivalent Python
 options. It restores only this run's changes when current output still matches.
 Post-install edits and newly created user-owned configuration/knowledge remain.
-Use the same JSON and Markdown export options to record the final rollback
+Use the same JSON and Markdown export options to record the final restore
 status. The installer checks approval and export destinations before changing
 the vault. Incomplete recovery returns **4** and preserves its metadata.
 Empty directory skeletons and run evidence remain.
-If the run ID has no matching run folder, rollback returns **2**
+If the run ID has no matching run folder, restore returns **2**
 (`ROLLBACK_RUN_NOT_FOUND`). Check the ID under `00 - System/Installation/Runs/`
 and retry with the same new export paths. If the run folder exists but its
 journal is missing or unreadable, inspect the run evidence before retrying.
@@ -121,7 +121,7 @@ Uninstall similarly retains configuration, state, reports and generated data.
 
 For a crash leaving `operation.lock`, stop the original writer, inspect the named
 journal and backups, then remove only that lock after confirming no process is
-active. Run a rollback dry-run before approving recovery. There is deliberately
+active. Run a restore dry-run before approving recovery. There is deliberately
 no automatic stale-lock deletion or automatic resume.
 
 ## Links and concurrency limits
@@ -168,7 +168,7 @@ context rules. Provider CLIs are only needed when launching an interactive agent
 | 0 | Valid plan, successful approved operation, or unchanged result |
 | 2 | Invalid input, blocked/conflicting plan, missing approval, validation failure |
 | 3 | Unexpected I/O failure; journal inspection required |
-| 4 | Incomplete rollback; retained changes require review |
+| 4 | Incomplete restore; retained changes require review |
 
 Stable findings include `META_MISSING`, `ASSET_MISSING`, `ASSET_MODIFIED`,
 `CAPABILITY_STALE`, `CAPABILITY_STATE_MISMATCH`, `PACKAGE_INTEGRITY`,
@@ -179,7 +179,7 @@ it does not establish that a vault is safe to publish. Arbitrary Markdown link
 resolution outside the bounded `linkAudit` and full validation of foreign
 configuration schemas remain limited.
 
-Git initialization is optional and appears as a journaled post-action. Rollback retains its runtime directory. Initial commits require manual content review; `create_initial_commit: true` is blocked. Synthetic examples, lean and custom module choices remain supported.
+Git initialization is optional and appears as a journaled post-action. Restore retains its runtime directory. Initial commits require manual content review; `create_initial_commit: true` is blocked. Synthetic examples, lean and custom module choices remain supported.
 
 ## Edition compatibility
 
