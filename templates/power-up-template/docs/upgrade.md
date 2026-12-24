@@ -9,7 +9,7 @@
 4. Run migrations only when this release declares one.
 5. Update the registry entry's `version` and `updated_at` only after the
    upgrade validates successfully.
-6. Roll back to the backed-up state if validation fails.
+6. Restore to the backed-up state if validation fails.
 
 The legacy `installer/upgrade.ps1` and `installer/upgrade.sh` files are
 placeholders for authors implementing this sequence. For an installed v1

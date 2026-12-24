@@ -37,7 +37,7 @@ Use `-PackageCommand disable -Id <id>` or
 ## Upgrade
 
 Use `-PackageCommand update -Package <new-package>` or its Bash equivalent.
-The KOS Community installer retains the previous package version for rollback
+The KOS Community installer keeps the previous package version so you can restore it
 and preserves user configuration. See [the package lifecycle](PACKAGES-V1.md).
 
 ## Inspect installed packages

@@ -10,7 +10,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 if ($Resume) {
-    [Console]::Error.WriteLine('RESUME_REQUIRES_JOURNAL_REVIEW: inspect the interrupted journal and preview rollback before replanning.')
+    [Console]::Error.WriteLine('RESUME_REQUIRES_JOURNAL_REVIEW: inspect the interrupted journal and preview the restore before replanning.')
     exit 2
 }
 $starterRoot = [System.IO.Path]::GetFullPath($PSScriptRoot)

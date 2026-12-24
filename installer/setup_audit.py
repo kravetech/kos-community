@@ -13,7 +13,7 @@ from urllib.parse import unquote
 from contracts import check, compatible, supports_edition
 from engine import (CAPABILITIES, LINK_SCAN_MAX_BYTES, LINK_SCAN_MAX_FILES,
                     LINK_SCAN_MAX_MARKDOWN, LINK_SCAN_MAX_REFERENCES, _link_index)
-from packages import GENERIC, HOMES, REGISTRIES, verify_installed
+from packages import GENERIC, HOMES, REGISTRIES, verify_installed, check_discovery, check_host
 from safety import Blocked, ROOT, STATE, digest, encoded, inventory, json_read, safe
 
 
@@ -239,6 +239,13 @@ def _extension_snapshot(vault, state, files, issues, warnings):
                 issues.add("PACKAGE_ID_COLLISION: " + name)
             records[name.casefold()] = entry
             packages[(registry, name)] = digest(encoded(entry))
+            if "discovery" in entry:
+                try:
+                    check_discovery(vault, entry)
+                    for folder in (".agents", ".claude"):
+                        owned_skill_paths.add(folder + "/skills/" + entry["discovery"]["name"] + "/SKILL.md")
+                except (Blocked, KeyError, TypeError, OSError):
+                    issues.add("PACKAGE_GUIDE_CONFLICT: " + name)
             for ver, record in entry["versions"].items():
                 try:
                     manifest = record["manifest"]
@@ -247,6 +254,7 @@ def _extension_snapshot(vault, state, files, issues, warnings):
                     verify_installed(vault, record)
                     owned_skill_paths.add(record["path"] + "/SKILL.md")
                     if ver == entry["activeVersion"] or (name, ver) in project_versions:
+                        check_host(manifest, state)
                         if not compatible(manifest["compatibility"], state["kosContractVersion"]):
                             raise Blocked("HOST_CONTRACT_INCOMPATIBLE")
                         if not supports_edition(manifest["supportedEditions"], state["edition"]):

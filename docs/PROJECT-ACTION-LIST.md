@@ -112,7 +112,9 @@ python scripts/community_skill.py --vault ../DemoVault --project Workshop --powe
 
 Inspect `Results/offline-actions.json` inside the project. Stop the automation if either command exits with a nonzero status.
 
-## Adapt, update and roll back
+<a id="adapt-update-and-roll-back"></a>
+
+## Adapt, update and restore
 
 An author can change the Power-Up's default action limit while keeping the same Skill. The included helper reads the supplied Power-Up and creates a new `.kospkg` with the next patch version. The sample command creates Power-Up 1.0.1 with a limit of one task and the original Skill dependency. Choose an unused destination.
 

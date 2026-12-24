@@ -14,7 +14,7 @@ Removing project opt-in blocks the workflow in that project. Globally disabling 
 
 ## Build a v1 package
 
-Start by copying the two package directories in `examples/project-action-list/`. Each has a `manifest.json` with a version, permissions, dependencies, entrypoints and file hashes for its `payload/`. The example Power-Up depends on one exact version of its Skill. The author walkthrough changes a default, builds an updated package, then exercises update, rollback and uninstall. [Author walkthrough](PROJECT-ACTION-LIST.md#adapt-update-and-roll-back) · [v1 package format](PACKAGES-V1.md)
+Start by copying the two package directories in `examples/project-action-list/`. Each has a `manifest.json` with a version, permissions, dependencies, entrypoints and file hashes for its `payload/`. The example Power-Up depends on one exact version of its Skill. The author walkthrough changes a default, builds an updated package, then exercises update, restore and uninstall. [Author walkthrough](PROJECT-ACTION-LIST.md#adapt-update-and-roll-back) · [v1 package format](PACKAGES-V1.md)
 
 The installer stores immutable Power-Up code under `00 - System/Power-Ups/Installed/<id>/<version>/` and Skills under `.agents/skills/<id>/<version>/`. Project opt-in and overrides belong in the selected project’s `power-ups.json`. Package removal preserves user notes, configuration and results. [Package installation and lifecycle](POWER-UP-INSTALLATION-GUIDE.md)
 

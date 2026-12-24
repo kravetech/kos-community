@@ -71,11 +71,13 @@ Show grouped conflicts and complete plans. Preserve knowledge; managed replaceme
 
 ## Resume Behavior
 
-Automatic resume is blocked. Inspect interrupted journals, stop writers, review locks and rollback or reconcile before replanning.
+Automatic resume is blocked. Inspect interrupted journals, stop writers, review locks and restore or reconcile before replanning.
 
-## Rollback
+<a id="rollback"></a>
 
-Rollback by run ID restores only unchanged run output. Preserve later edits and user-owned knowledge/configuration. Exit 4 means incomplete recovery.
+## Restore
+
+Use the run ID to restore only unchanged run output. Preserve later edits and user-owned knowledge/configuration. Exit 4 means incomplete recovery.
 
 ## Installation Report
 

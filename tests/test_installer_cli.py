@@ -153,8 +153,12 @@ class InstallerCliTests(unittest.TestCase):
                 self.assertEqual([p.name for p in (vault / RUNS).iterdir()], [tx.run])
                 md = folder / "rollback.md"
                 invoke("--approve", "--plan-output", unused, "--report", md)
-                self.assertEqual(json.loads(unused.read_bytes())["recovery"], "complete")
-                self.assertIn("Status: COMPLETE", md.read_text(encoding="utf-8-sig"))
+                exported = json.loads(unused.read_bytes())
+                self.assertEqual(exported["operation"], "rollback")
+                self.assertEqual(exported["recovery"], "complete")
+                report = md.read_text(encoding="utf-8-sig")
+                self.assertIn("Status: COMPLETE", report)
+                self.assertIn("Operation: restore", report)
                 self.assertFalse((vault / "foundation.md").exists())
                 with Transaction(vault, plan) as partial:
                     partial.write("first.md", b"created", None)

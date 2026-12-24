@@ -16,8 +16,9 @@ def markdown(plan: dict, status="PLANNED", run=None) -> str:
     counts = {}
     for item in plan.get("items", []):
         counts[item["action"]] = counts.get(item["action"], 0) + 1
+    operation = "restore" if plan["operation"] == "rollback" else plan["operation"]
     lines = ["# KOS Community operation report", "", f"Status: {status}",
-             f"Operation: {plan['operation']}", f"Target type: {plan['targetType']}"]
+             f"Operation: {operation}", f"Target type: {plan['targetType']}"]
     legacy = plan["targetType"] == "legacy-kos"
     previous_label = "Previous legacy installer version" if legacy else "Previous distribution version"
     for key, label in (("communityVersion", "KOS Community"),
@@ -56,7 +57,7 @@ def markdown(plan: dict, status="PLANNED", run=None) -> str:
         for finding in plan["findings"]:
             lines.append(f"{finding['severity']} {finding['rule']}: {finding['path']}")
     if run:
-        lines.extend(["", f"Backup: {RUNS}/{run}/backup", f"Rollback: --operation rollback --run-id {run}"])
+        lines.extend(["", f"Backup: {RUNS}/{run}/backup", f"Restore: --operation rollback --run-id {run}"])
     if status == "FAILED":
         lines.append("Inspect the operation journal before retrying.")
     if plan.get("requiredAction"):
@@ -122,6 +123,8 @@ class Transaction:
             if digest(original) != expected:
                 raise Blocked("TARGET_CHANGED_DURING_BACKUP")
             durable(backup, original, exclusive=True)
+            if current_hash(self.root, backup_rel) != expected:
+                raise Blocked("BACKUP_HASH_MISMATCH")
             entry["backup"] = backup_rel
             self.save()
         self.directory(path.parent.relative_to(self.root).as_posix())
@@ -228,6 +231,9 @@ def plan_rollback(root: Path, run: str):
     # If any payload is preserved, do not revert registries/installation claims.
     if incomplete:
         for item in plan["items"]:
+            if journal.get("operation", "").startswith("package ") and item["action"] == "RESTORE":
+                # A release, both discovery guides and its registry form one rollback unit.
+                item["action"] = "PRESERVE"
             if item["path"].endswith(("kos-installation.json", "skills.json", "power-ups.json", "packages.json", "capabilities.json")):
                 item["action"] = "PRESERVE"
     return plan, payload

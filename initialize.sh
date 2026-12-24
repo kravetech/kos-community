@@ -12,7 +12,7 @@ while (($#)); do
     --agent) agent="${2:?missing agent}"; shift 2 ;;
     --answers) answers="${2:?missing answer file}"; shift 2 ;;
     --dry-run) dry_run="true"; shift ;;
-    --resume) printf '%s\n' 'RESUME_REQUIRES_JOURNAL_REVIEW: inspect the interrupted journal and preview rollback before replanning.' >&2; exit 2 ;;
+    --resume) printf '%s\n' 'RESUME_REQUIRES_JOURNAL_REVIEW: inspect the interrupted journal and preview the restore before replanning.' >&2; exit 2 ;;
     --migration) migration="true"; shift ;;
     -h|--help)
       printf '%s\n' "Usage: ./initialize.sh [--agent auto|codex|claude|gemini] [--answers FILE] [--dry-run] [--migration]"

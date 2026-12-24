@@ -564,6 +564,10 @@ class SafetyTests(unittest.TestCase):
 
     def test_package_identity_modified_code_permissions_and_dependencies(self):
         self.install()
+        for kind in ("skill", "powerup"):
+            for key, value in (("tier", "premium"), ("offer", "bundle"), ("salesModel", "one-time")):
+                with self.subTest(kind=kind, key=key), self.assertRaisesRegex(Blocked, "PACKAGE_REQUIRES_PRO"):
+                    plan_package(self.vault, "install", self.package(kind, **{key: value}))
         self.pkg("install", self.package())
         with self.assertRaises(Blocked):
             self.pkg("install", self.package(content="different bytes"))
