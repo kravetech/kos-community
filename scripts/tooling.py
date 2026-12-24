@@ -40,7 +40,7 @@ INSTALL_HEADINGS = [
     "Role", "Objective", "Inputs", "Constraints", "Privacy Rules", "Questionnaire",
     "Installation Modes", "Dry Run", "File Generation", "Template Processing",
     "Context Bootstrap", "Automation Setup", "Git Initialization", "Validation",
-    "Conflict Handling", "Resume Behavior", "Rollback", "Installation Report",
+    "Conflict Handling", "Resume Behavior", "Restore", "Installation Report",
 ]
 SECRET_PATTERNS = [
     re.compile(r"(?i)(api[_-]?key|secret|password|token)\s*[:=]\s*['\"]?[A-Za-z0-9+/=_-]{12,}"),

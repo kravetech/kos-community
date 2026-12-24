@@ -27,7 +27,7 @@ try {
         catch { $findings += "ERROR invalid JSON ``$relative``: $($_.Exception.Message)" }
     }
     $installer = Get-Content -LiteralPath (Join-Path $root "KOS-INSTALLER.md") -Raw
-    foreach ($heading in @("Role","Objective","Inputs","Constraints","Privacy Rules","Questionnaire","Installation Modes","Dry Run","File Generation","Template Processing","Context Bootstrap","Automation Setup","Git Initialization","Validation","Conflict Handling","Resume Behavior","Rollback","Installation Report")) {
+    foreach ($heading in @("Role","Objective","Inputs","Constraints","Privacy Rules","Questionnaire","Installation Modes","Dry Run","File Generation","Template Processing","Context Bootstrap","Automation Setup","Git Initialization","Validation","Conflict Handling","Resume Behavior","Restore","Installation Report")) {
         if ($installer -notmatch "(?m)^## $([regex]::Escape($heading))\s*$") { $findings += "ERROR installer heading missing: ``$heading``" }
     }
     foreach ($adapter in @("templates\root\CLAUDE.md","templates\root\CODEX.md")) {
